@@ -1,6 +1,5 @@
 #import "HomeVC.h"
 #import "SettingsVC.h"
-#import "CreditsVC.h"
 #import "GestaltVC.h"
 #import "ExploitChain.h"
 #import "BQCore.h"
