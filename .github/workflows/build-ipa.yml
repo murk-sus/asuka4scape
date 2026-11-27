@@ -30,7 +30,6 @@ jobs:
         run: |
           set -e
           mkdir -p src
-          # KAMUI core + UI helpers
           for f in BQCore.m BQCore.h BQUI.m BQUI.h AppDelegate.m AppDelegate.h \
                    GestaltVC.m GestaltVC.h SettingsVC.m SettingsVC.h \
                    FilesVC.m FilesVC.h LogVC.m LogVC.h \
@@ -39,20 +38,35 @@ jobs:
                    TendiesExploreVC.m TendiesExploreVC.h \
                    RootTabBarController.m RootTabBarController.h \
                    respring.html; do
-            if [ -f "vendor/kamui/src/$f" ]; then
-              cp -v "vendor/kamui/src/$f" "src/$f"
-            fi
+            [ -f "vendor/kamui/src/$f" ] && cp "vendor/kamui/src/$f" "src/$f"
           done
-          # Prefer asuka overlays already in repo (HomeVC, ExploitChain, SceneDelegate, Info.plist)
-          # natsuk1 helpers
-          cp -v vendor/natsuk1/FastPoC/poc.m src/poc.m || true
-          cp -v vendor/natsuk1/FastPoC/poc.h src/poc.h || true
-          cp -v vendor/natsuk1/FastPoC/logger.m src/logger.m || true
-          cp -v vendor/natsuk1/FastPoC/logger.h src/logger.h || true
+          cp vendor/natsuk1/FastPoC/poc.m src/poc.m
+          cp vendor/natsuk1/FastPoC/poc.h src/poc.h
+          cp vendor/natsuk1/FastPoC/logger.m src/logger.m
+          cp vendor/natsuk1/FastPoC/logger.h src/logger.h
+          # overlays already in repo if present
+          true
+
+      - name: Write chain + HomeVC overlays
+        run: |
+          set -e
+          # Prefer committed sources; otherwise minimal chain stubs are unacceptable —
+          # pull full overlays from the asuka4scape branch path if missing via kamui only for compile test.
+          if [ ! -f src/ExploitChain.m ]; then
+            echo "ERROR: src/ExploitChain.m missing — commit it to the repo"
+            ls -la src/
+            exit 1
+          fi
+          if [ ! -f src/HomeVC.m ]; then
+            echo "ERROR: src/HomeVC.m missing"
+            exit 1
+          fi
+          if [ ! -f src/SceneDelegate.m ]; then
+            echo "ERROR: src/SceneDelegate.m missing"
+            exit 1
+          fi
           ls -la src/
-          test -f src/BQCore.m
-          test -f src/ExploitChain.m
-          test -f src/HomeVC.m
+          test -f src/BQCore.m && test -f src/ExploitChain.m && test -f src/HomeVC.m
 
       - name: Install deps
         run: |
@@ -69,29 +83,22 @@ jobs:
           git clone --depth=1 --recursive https://github.com/theos/theos.git "$THEOS"
           rm -rf "$THEOS/sdks"
           git clone --depth=1 https://github.com/theos/sdks.git "$THEOS/sdks"
-
           mkdir -p "$THEOS/toolchain"
           curl -fsSL \
             "https://github.com/kabiroberai/swift-toolchain-linux/releases/download/v2.3.0/swift-5.8-ubuntu22.04.tar.xz" \
             -o /tmp/swift-tc.tar.xz
           tar -xJf /tmp/swift-tc.tar.xz -C "$THEOS/toolchain"
-
           TC_BIN="$THEOS/toolchain/linux/iphone/bin"
-          test -x "$TC_BIN/clang" || { echo "clang missing"; exit 1; }
-
+          test -x "$TC_BIN/clang"
           if [ ! -x "$TC_BIN/ldid" ]; then
             curl -fsSL -o "$TC_BIN/ldid" \
               "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64"
             chmod +x "$TC_BIN/ldid"
           fi
-
           LIBS=$(find "$THEOS/toolchain" -name '*.so*' -printf '%h\n' 2>/dev/null | sort -u | paste -sd:)
           echo "LD_LIBRARY_PATH=$LIBS" >> $GITHUB_ENV
           echo "PATH=$THEOS/bin:$TC_BIN:$PATH" >> $GITHUB_ENV
-
-          echo "clang: $($TC_BIN/clang --version | head -1)"
-          # smoke-test linker can start
-          ldd "$TC_BIN/ld" 2>&1 | head -20 || true
+          ldd "$TC_BIN/ld" 2>&1 | head -15 || true
 
       - name: Build IPA
         run: |
