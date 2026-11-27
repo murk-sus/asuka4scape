@@ -4,10 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'Makefile'
-      - '.github/workflows/build-ipa.yml'
 
 jobs:
   build:
@@ -15,8 +11,48 @@ jobs:
     timeout-minutes: 60
 
     steps:
-      - name: Checkout
+      - name: Checkout asuka4scape
         uses: actions/checkout@v4
+
+      - name: Checkout kamui-escape
+        uses: actions/checkout@v4
+        with:
+          repository: murk-sus/kamui-escape
+          path: vendor/kamui
+
+      - name: Checkout natsuk1
+        uses: actions/checkout@v4
+        with:
+          repository: murk-sus/natsuk1
+          path: vendor/natsuk1
+
+      - name: Assemble src tree
+        run: |
+          set -e
+          mkdir -p src
+          # KAMUI core + UI helpers
+          for f in BQCore.m BQCore.h BQUI.m BQUI.h AppDelegate.m AppDelegate.h \
+                   GestaltVC.m GestaltVC.h SettingsVC.m SettingsVC.h \
+                   FilesVC.m FilesVC.h LogVC.m LogVC.h \
+                   PosterBoardVC.m PosterBoardVC.h \
+                   CacheExtraEditVC.m CacheExtraEditVC.h \
+                   TendiesExploreVC.m TendiesExploreVC.h \
+                   RootTabBarController.m RootTabBarController.h \
+                   respring.html; do
+            if [ -f "vendor/kamui/src/$f" ]; then
+              cp -v "vendor/kamui/src/$f" "src/$f"
+            fi
+          done
+          # Prefer asuka overlays already in repo (HomeVC, ExploitChain, SceneDelegate, Info.plist)
+          # natsuk1 helpers
+          cp -v vendor/natsuk1/FastPoC/poc.m src/poc.m || true
+          cp -v vendor/natsuk1/FastPoC/poc.h src/poc.h || true
+          cp -v vendor/natsuk1/FastPoC/logger.m src/logger.m || true
+          cp -v vendor/natsuk1/FastPoC/logger.h src/logger.h || true
+          ls -la src/
+          test -f src/BQCore.m
+          test -f src/ExploitChain.m
+          test -f src/HomeVC.m
 
       - name: Install deps
         run: |
@@ -43,7 +79,6 @@ jobs:
           TC_BIN="$THEOS/toolchain/linux/iphone/bin"
           test -x "$TC_BIN/clang" || { echo "clang missing"; exit 1; }
 
-          # Do NOT overlay darwin-tools ld — breaks libtapi linkage.
           if [ ! -x "$TC_BIN/ldid" ]; then
             curl -fsSL -o "$TC_BIN/ldid" \
               "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64"
@@ -55,8 +90,8 @@ jobs:
           echo "PATH=$THEOS/bin:$TC_BIN:$PATH" >> $GITHUB_ENV
 
           echo "clang: $($TC_BIN/clang --version | head -1)"
-          find "$THEOS/toolchain" -name 'libtapi*' | head
-          find "$THEOS/toolchain" -name 'libBlocksRuntime*' | head
+          # smoke-test linker can start
+          ldd "$TC_BIN/ld" 2>&1 | head -20 || true
 
       - name: Build IPA
         run: |
